@@ -225,6 +225,9 @@ def _map_runtime_error(error: Exception) -> Exception:
 			"rate limit",
 			"rate_limit",
 			"http 429",
+			# Codex retry exhaustion: "exceeded retry limit, last status: 429 Too Many Requests".
+			"429",
+			"too many requests",
 		)
 	):
 		return BridgeQuotaError("Codex subscription quota is unavailable")

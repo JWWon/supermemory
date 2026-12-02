@@ -355,6 +355,16 @@ class CodexRuntimeTest(unittest.TestCase):
 		self.assertFalse(fake.closed)
 		self.assertTrue(runtime.available)
 
+	def test_retry_limit_429_is_a_quota_error_and_keeps_the_runtime(self):
+		fake = FakeCodex()
+		runtime = CodexRuntime(fake)
+		error = RuntimeError("exceeded retry limit, last status: 429 Too Many Requests")
+		with patch.object(fake, "thread_start", side_effect=error):
+			with self.assertRaises(BridgeQuotaError):
+				runtime.run(sample_turn(), timeout_seconds=1)
+		self.assertFalse(fake.closed)
+		self.assertTrue(runtime.available)
+
 	def test_retires_runtime_for_native_tool_without_final_response(self):
 		result = SimpleNamespace(
 			final_response=None,
