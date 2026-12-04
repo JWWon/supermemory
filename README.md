@@ -420,3 +420,12 @@ It archives whichever volume the server mounts at `/data` and keeps only the two
 newest archives in `~/backups/supermemory`.
 It lives outside this repo because macOS TCC blocks launchd from executing or
 reading anything under `~/Documents` (exit 126, "Operation not permitted").
+
+The off-machine copy is `~/.local/bin/supermemory-offsite.sh`. It encrypts the newest archive with gpg (key file
+`~/.config/supermemory-backup/key`; a second copy of the key is kept off this machine) into the Google Drive for
+desktop folder `My Drive/Supermemory backups (encrypted)` and keeps the newest three there. macOS blocks launchd
+from that folder as well, so the daily Paseo schedule "Brain backup to Google Drive" (05:15) runs the script from
+an agent shell and checks through the Google Drive connector that the newest copy on Google's side is under 36
+hours old. The Google Drive app has to be running for anything to upload.
+Restore: download the newest `sm-*.tgz.gpg`, run `gpg --decrypt --passphrase-file KEY sm-....tgz.gpg > sm-....tgz`,
+stop the server, and unpack the archive into the volume it mounts at `/data`.
