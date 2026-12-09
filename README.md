@@ -416,14 +416,16 @@ Your app / AI tool
 ## Backups
 
 `~/.local/bin/supermemory-backup.sh`, daily 04:30 via `com.ryan.supermemory-backup`.
-It archives whichever volume the server mounts at `/data` and keeps at most three
-days: the three newest `.tgz` archives in `~/backups/supermemory`, whatever their name.
+It archives whichever volume the server mounts at `/data` into `~/backups/supermemory`.
+Backups are kept only in Google Drive, three days (below): the local archive waits there only until
+the off-machine copy has it, and at most the newest one is left if that copy failed.
 It lives outside this repo because macOS TCC blocks launchd from executing or
 reading anything under `~/Documents` (exit 126, "Operation not permitted").
 
 The off-machine copy is `~/.local/bin/supermemory-offsite.sh`. It encrypts the newest archive with gpg (key file
 `~/.config/supermemory-backup/key`; a second copy of the key is kept off this machine) into the Google Drive for
-desktop folder `My Drive/Supermemory backups (encrypted)` and keeps the newest three there. macOS blocks launchd
+desktop folder `My Drive/Supermemory backups (encrypted)`, keeps the newest three there and then deletes the local
+archives (until Google has the file, it waits in the Drive app's upload queue). macOS blocks launchd
 from that folder as well, so the daily Paseo schedule "Brain backup to Google Drive" (05:15) runs the script from
 an agent shell and checks through the Google Drive connector that the newest copy on Google's side is under 36
 hours old. The Google Drive app has to be running for anything to upload.

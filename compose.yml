@@ -54,8 +54,7 @@ services:
     ports: ["127.0.0.1:8443:8443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./media:/srv/media:ro"]
 volumes:
-  # Disk-backed store in /data/pg since 2026-11-03. Volume supermemory_sm-data-009 keeps the last
-  # encrypted in-memory snapshot (stock 0.0.9 format) for rollback.
+  # Disk-backed store in /data/pg since 2026-11-03. The old in-memory rollback volume was deleted 2026-12-09.
   sm-data:
     external: true
     name: supermemory_sm-data-pg
