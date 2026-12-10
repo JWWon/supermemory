@@ -413,6 +413,13 @@ Your app / AI tool
   <strong>Give your AI a memory. It's about time..</strong>
 </p>
 
+## Health check
+
+`services/ops/diagnose.py` checks the deployment end to end: containers, local and remote auth, one key across clients and
+server, search, recall latency against the Claude plugin's fixed 3 s limit, server-log auth errors, 0-memory re-run loops
+(upstream #1971), the lite license's 10,000-document cap (warning at 8,000), and the backups below. Read-only; exit 0 OK,
+1 WARN, 2 FAIL; `--self-test` covers its log parsing. The daily Paseo health check runs it.
+
 ## Backups
 
 `~/.local/bin/supermemory-backup.sh`, daily 04:30 via `com.ryan.supermemory-backup`.
