@@ -24,7 +24,10 @@ const backend = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request)
   if (path === "/v4/memories/list") return Response.json({ memoryEntries: [{ id: "memory" }], pagination: { currentPage: 1 } });
   if (path === "/v3/documents/doc") return Response.json({ id: "doc", containerTags: ["personal"], content: "PRIVATE_DOCUMENT" });
   if (path === "/v3/documents") return Response.json({ id: "created" });
-  if (path === "/v4/memories" && request.method === "DELETE") return Response.json({ id: "memory", forgotten: true });
+  if (path === "/v4/memories" && request.method === "DELETE") {
+    if (body.id === "missing") return Response.json({ error: "not found" }, { status: 404 });
+    return Response.json({ id: body.id ?? "memory", forgotten: body.id !== "kept" });
+  }
   return Response.json({ error: "not found" }, { status: 404 });
 } });
 const endpoint = Bun.serve({ hostname: "127.0.0.1", port: 0,
@@ -107,12 +110,22 @@ for (const modern of [false, true]) {
       } });
       expect(forgotten.isError).not.toBe(true);
       expect(calls.at(-1)).toEqual({ method: "DELETE", path: "/v4/memories", body: { containerTag: "personal", id: "memory" } });
-      const byIds = await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", ids: ["a", "b", "a"] } });
-      expect(byIds.structuredContent).toMatchObject({ forgotten: ["a", "b"], errors: [] });
-      expect(calls.slice(-2).map(c => c.body)).toEqual([{ containerTag: "personal", id: "a" }, { containerTag: "personal", id: "b" }]);
-      await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", content: "Synthetic fact" } });
-      expect(calls.at(-1)?.body).toEqual({ containerTag: "personal", content: "Synthetic fact" });
-      expect((await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal" } })).isError).toBe(true);
+      const deletes = () => calls.filter(c => c.method === "DELETE" && c.path === "/v4/memories").map(c => c.body);
+      const before = deletes().length;
+      const byIds = await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", ids: ["a", "missing", "kept", "a"] } });
+      expect(byIds.isError).not.toBe(true);
+      expect(byIds.structuredContent).toMatchObject({ forgotten: ["a"], errors: [{ id: "missing" }, { id: "kept" }] });
+      expect(deletes().slice(before).sort((x, y) => x.id.localeCompare(y.id))).toEqual(
+        ["a", "kept", "missing"].map(id => ({ containerTag: "personal", id })));
+      const allFailed = await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", ids: ["missing"] } });
+      expect(allFailed.isError).toBe(true);
+      const byContent = await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", content: "Synthetic fact" } });
+      expect(byContent.isError).not.toBe(true);
+      expect(deletes().at(-1)).toEqual({ containerTag: "personal", content: "Synthetic fact" });
+      const count = deletes().length;
+      for (const args of [{}, { ids: ["  "] }, { content: " " }, { ids: ["a"], content: "x" }])
+        expect((await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", ...args } })).isError).toBe(true);
+      expect(deletes().length).toBe(count);
     } finally { await client.close(); }
   });
 }

@@ -232,17 +232,26 @@ export function createApp(apiUrl: string, publicUrl: string, rerankUrl?: string,
       // Upstream split forgetting out of add_memory (supermemoryai/supermemory#1790); Antigravity's rule calls it.
       server.registerTool("forget_memory", {
         description: "Forget memories in one explicit container by exact IDs (from search_memory or list_memories), or by exact content. Never selects a target by similarity.",
-        inputSchema: z.object({ containerTag, ids: z.array(z.string().min(1).max(255)).min(1).max(100).optional(),
-          content: z.string().min(1).max(200000).optional() }),
+        inputSchema: z.object({ containerTag, ids: z.array(z.string().regex(/\S/).max(255)).min(1).max(100).optional(),
+          content: z.string().regex(/\S/).max(200000).optional() }),
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       }, async ({ containerTag, ids, content }) => {
         if (!ids === !content) throw new Error("Pass either ids or content");
-        if (!ids) return result({ action: "forget", containerTag, ...await forget(containerTag, { content: content! }) });
-        const forgotten: string[] = [], errors: { id: string; error: string }[] = [];
-        for (const id of new Set(ids)) {
-          try { await forget(containerTag, { id }); forgotten.push(id); }
-          catch (error) { errors.push({ id, error: (error as Error).message }); }
-        }
+        const forgetOne = async (target: { id: string } | { content: string }) => {
+          const response = await forget(containerTag, target);
+          if (response.forgotten === false) throw new Error("Supermemory did not forget it");
+          return response;
+        };
+        if (!ids) return result({ action: "forget", containerTag, ...await forgetOne({ content: content! }) });
+        // In parallel, so a batch takes about one request's time and finishes inside the client's tool timeout.
+        const unique = [...new Set(ids)];
+        const outcomes = await Promise.allSettled(unique.map(id => forgetOne({ id })));
+        const forgotten = unique.filter((_, i) => outcomes[i].status === "fulfilled");
+        const errors = unique.flatMap((id, i) => {
+          const outcome = outcomes[i];
+          return outcome.status === "rejected" ? [{ id, error: String(outcome.reason?.message ?? outcome.reason) }] : [];
+        });
+        if (forgotten.length === 0) throw new Error(`No memories were forgotten: ${JSON.stringify(errors)}`);
         return result({ action: "forget", containerTag, forgotten, errors });
       });
       return server;
