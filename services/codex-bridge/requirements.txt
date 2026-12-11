@@ -1,2 +1,2 @@
-openai-codex==0.156.1
+openai-codex==0.177.1
 jsonschema==4.26.0

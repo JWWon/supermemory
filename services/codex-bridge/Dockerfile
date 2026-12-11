@@ -1,4 +1,4 @@
-FROM python:3.13.14-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 
 RUN useradd --create-home --uid 10002 bridge \
  && mkdir -p /app/src /workspace /var/lib/codex /canary \
