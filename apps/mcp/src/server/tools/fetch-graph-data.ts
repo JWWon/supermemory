@@ -1,7 +1,9 @@
 import { z } from "zod"
-import { documentsApiResponseSchema } from "../../shared/types"
+import { graphDocumentsPageSchema } from "../../shared/types"
+import { GRAPH_PAGE_LIMIT } from "../client"
 import { appToolMeta } from "../app-metadata"
-import { optionalContainerTagSchema } from "../container-tag"
+import { optionalNamespaceSchema } from "../namespace"
+import { legacyNamespaceInput, namespaceArg } from "./compat"
 import { READ_ONLY_TOOL_ANNOTATIONS } from "./annotations"
 import { textContent, type ToolDeps } from "./types"
 
@@ -9,25 +11,29 @@ export function register(deps: ToolDeps) {
 	deps.server.registerTool(
 		"fetch-graph-data",
 		{
+			title: "Fetch Graph Data",
 			description: "Fetch documents with memories for graph display",
 			inputSchema: z.object({
-				containerTag: optionalContainerTagSchema,
-				page: z.number().int().min(1).max(10_000).optional().default(1),
-				limit: z.number().int().min(1).max(1_000).optional().default(200),
+				namespace: optionalNamespaceSchema,
+				...legacyNamespaceInput,
+				cursor: z.string().min(1).max(2048).optional(),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(GRAPH_PAGE_LIMIT)
+					.optional()
+					.default(GRAPH_PAGE_LIMIT),
 			}),
-			outputSchema: documentsApiResponseSchema,
+			outputSchema: graphDocumentsPageSchema,
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 			_meta: appToolMeta(["app"]),
 		},
 		async (args) => {
 			try {
-				const effectiveTag = await deps.resolveContainerTag(args.containerTag)
-				const client = deps.getClient(effectiveTag)
-				const data = await client.getDocuments(
-					[effectiveTag],
-					args.page,
-					args.limit,
-				)
+				const namespace = await deps.resolveNamespace(namespaceArg(args))
+				const client = deps.getClient(namespace)
+				const data = await client.getGraphDocuments(args.cursor, args.limit)
 
 				return {
 					content: [

@@ -1,25 +1,25 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import {
 	uploadPreparationSchema,
 	uploadResponseSchema,
 	type ViewMessage,
 } from "../../shared/types"
+import { initialSpaceTarget, SpaceField } from "../components/SpaceField"
 import {
 	ActionGroup,
 	Button,
-	Field,
 	FileUpload,
 	PageHeader,
 	Stack,
-	SpaceSelect,
 } from "../design/ui"
 import { useApp } from "../hooks/useApp"
-import { formatTagLabel } from "../lib/formatTag"
 import { FileText, X } from "../lib/icons"
 
 interface Props {
-	activeTag?: string | null
-	writableTags: string[]
+	activeNamespace?: string | null
+	writableNamespaces: string[]
+	canCreateNamespace?: boolean
+	writeBlockedReason?: string
 	onAdvance: (msg: ViewMessage) => void
 	onError: (message: string) => void
 	viewId?: string
@@ -35,38 +35,31 @@ const ACCEPT =
 	".txt,.md,.pdf,.doc,.docx,.csv,.png,.jpg,.jpeg,.gif,.webp,.mp3,.wav,.m4a,.mp4,.webm"
 
 export function Upload({
-	activeTag,
-	writableTags,
+	activeNamespace,
+	writableNamespaces,
+	canCreateNamespace = false,
+	writeBlockedReason,
 	onAdvance,
 	onError,
 	viewId,
 }: Props) {
 	const { callTool, handoffToModel } = useApp()
 	const [file, setFile] = useState<File | null>(null)
-	const [selectedTag, setSelectedTag] = useState<string | null>(
-		activeTag ?? writableTags[0] ?? null,
+	const [target, setTarget] = useState(() =>
+		initialSpaceTarget(activeNamespace, writableNamespaces),
 	)
 	const [uploading, setUploading] = useState(false)
+	const selectedNamespace = target?.namespace
 
-	const options = useMemo(
-		() =>
-			writableTags.map((tag) => ({
-				value: tag,
-				label: formatTagLabel(tag),
-				description: tag,
-			})),
-		[writableTags],
-	)
-
-	const canUpload = !!file && !!selectedTag && !uploading
+	const canUpload = !!file && !!selectedNamespace && !uploading
 
 	const handleUpload = async () => {
-		if (!file || !selectedTag) return
+		if (!file || !selectedNamespace) return
 		setUploading(true)
 		try {
 			const preparation = await callTool(
 				"prepare-file-upload",
-				{},
+				{ namespace: selectedNamespace },
 				uploadPreparationSchema,
 			)
 			if (!preparation.ok || !preparation.data) {
@@ -76,7 +69,6 @@ export function Upload({
 
 			const formData = new FormData()
 			formData.append("file", file, file.name)
-			formData.append("containerTag", selectedTag)
 			formData.append(
 				"metadata",
 				JSON.stringify({ sm_source: "supermemory-mcp" }),
@@ -107,16 +99,16 @@ export function Upload({
 				viewId,
 				id: uploaded.data.id,
 				fileName: file.name,
-				containerTag: selectedTag,
+				namespace: selectedNamespace,
 			}
 			onAdvance(result)
 			await handoffToModel({
-				context: `Supermemory widget action completed. "${file.name}" was uploaded to space "${selectedTag}" with document ID "${uploaded.data.id}". It is already uploaded; do not upload it again.`,
-				message: `I used the Supermemory widget to upload "${file.name}" to space "${selectedTag}" (document ID: ${uploaded.data.id}). The file is already uploaded; do not upload it again.`,
+				context: `Supermemory widget action completed. "${file.name}" was uploaded to space "${selectedNamespace}" with document ID "${uploaded.data.id}". It is already uploaded; do not upload it again.`,
+				message: `I used the Supermemory widget to upload "${file.name}" to space "${selectedNamespace}" (document ID: ${uploaded.data.id}). The file is already uploaded; do not upload it again.`,
 				structuredContent: {
 					supermemory: {
 						action: "file-uploaded",
-						activeSpace: selectedTag,
+						activeSpace: selectedNamespace,
 						documentId: uploaded.data.id,
 						fileName: file.name,
 					},
@@ -167,15 +159,13 @@ export function Upload({
 							/>
 						)}
 
-						{writableTags.length > 0 ? (
-							<Field label="Space">
-								<SpaceSelect
-									onValueChange={setSelectedTag}
-									options={options}
-									value={selectedTag}
-								/>
-							</Field>
-						) : null}
+						<SpaceField
+							canCreateNamespace={canCreateNamespace}
+							onChange={setTarget}
+							value={target}
+							writableNamespaces={writableNamespaces}
+							writeBlockedReason={writeBlockedReason}
+						/>
 
 						<div className="flex justify-end pt-(--space-1)">
 							<ActionGroup>
@@ -185,7 +175,11 @@ export function Upload({
 									onClick={handleUpload}
 									variant="primary"
 								>
-									{uploading ? "Uploading" : "Upload file"}
+									{uploading
+										? "Uploading"
+										: target?.isNew
+											? "Create space and upload"
+											: "Upload file"}
 								</Button>
 							</ActionGroup>
 						</div>

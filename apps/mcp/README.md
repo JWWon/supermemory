@@ -14,7 +14,7 @@ memories, profile, spaces, and interactive MCP Apps.
 
 The space used by an operation resolves in this order:
 
-1. An explicit `containerTag` tool or prompt argument
+1. An explicit `namespace` tool or prompt argument
 2. The account's durable active space
 3. The Supermemory client default, `sm_project_default`
 
@@ -48,14 +48,28 @@ The client discovers the OAuth authorization server through
 
 | Tool | Purpose |
 | --- | --- |
-| `search_memory` | Search memories in a space |
+| `search_memory` | Search memories and document passages together in a space |
 | `get_profile` | Get stable and recent profile context for a space |
 | `list_documents` | List document metadata and summaries in a space |
 | `get_document` | Read one document's available content by ID |
 | `list_memories` | List extracted memory entries and their source document IDs |
 | `list_spaces` | List spaces visible to the authenticated account |
 | `who_am_i` | Return identity, access, and active-space context |
-| `add_memory` | Save or forget a memory |
+| `add_memory` | Save a document for asynchronous memory extraction; never deletes |
+| `forget_memory` | Forget memories by ID, or by exact content match |
+
+### Document status
+
+`list_documents` and `get_document` return two status fields:
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `status` | `done` | Content is processed and readable |
+| `dreamingStatus` | `dreaming` | Memory extraction is pending, running, or retrying |
+| `dreamingStatus` | `done` | Memory extraction settled, possibly with no memories |
+
+`dreamingStatus` appears only when the API returns it. Neither `done` means
+memories are searchable yet.
 
 ### MCP App launchers
 
@@ -137,10 +151,28 @@ discovery and rejection tests still run.
 
 ## Storage And Rollout
 
-`SpaceState` stores only the active space's container tag. It never stores bearer
+`SpaceState` stores only the active space's namespace (under the legacy
+`activeContainerTag` key, so existing selections survive). It never stores bearer
 tokens, MCP client identity, or protocol messages.
 
 The old `SupermemoryMCP` class and binding remain inert for one rollout. This
 keeps the migration non-destructive and rollback-safe. A later deployment can
 delete the old protocol class after production traffic and rollback windows
 have been checked.
+
+## MCP Registry
+
+`server.json` describes this server for the official MCP Registry
+(https://registry.modelcontextprotocol.io) under the name `ai.supermemory/memory`.
+The namespace is verified through `https://supermemory.ai/.well-known/mcp-registry-auth`,
+which carries the registry signing public key; the matching private key is held by the
+person who publishes.
+
+To publish a new version:
+
+```bash
+# bump "version" in server.json to match package.json (the registry rejects reused versions)
+mcp-publisher validate apps/mcp/server.json
+mcp-publisher login http --domain supermemory.ai --private-key "$MCP_REGISTRY_PRIVATE_KEY"
+mcp-publisher publish apps/mcp/server.json
+```

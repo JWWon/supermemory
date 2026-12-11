@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useState } from "react"
 import { viewMessageSchema, type ViewMessage } from "../../shared/types"
+import { initialSpaceTarget, SpaceField } from "../components/SpaceField"
 import {
 	ActionGroup,
 	Button,
@@ -7,14 +8,14 @@ import {
 	PageHeader,
 	Stack,
 	TextArea,
-	SpaceSelect,
 } from "../design/ui"
 import { useApp } from "../hooks/useApp"
-import { formatTagLabel } from "../lib/formatTag"
 
 interface Props {
-	activeTag?: string | null
-	writableTags: string[]
+	activeNamespace?: string | null
+	writableNamespaces: string[]
+	canCreateNamespace?: boolean
+	writeBlockedReason?: string
 	prefill?: string
 	onAdvance: (msg: ViewMessage) => void
 	onError: (message: string) => void
@@ -22,8 +23,10 @@ interface Props {
 }
 
 export function Save({
-	activeTag,
-	writableTags,
+	activeNamespace,
+	writableNamespaces,
+	canCreateNamespace = false,
+	writeBlockedReason,
 	prefill,
 	onAdvance,
 	onError,
@@ -31,38 +34,23 @@ export function Save({
 }: Props) {
 	const { callTool, handoffToModel } = useApp()
 	const [content, setContent] = useState(prefill ?? "")
-	const [selectedTag, setSelectedTag] = useState<string | null>(
-		activeTag ?? writableTags[0] ?? null,
+	const [target, setTarget] = useState(() =>
+		initialSpaceTarget(activeNamespace, writableNamespaces),
 	)
 	const [saving, setSaving] = useState(false)
-
-	useEffect(() => {
-		if (!selectedTag && writableTags.length > 0) {
-			setSelectedTag(writableTags[0])
-		}
-	}, [selectedTag, writableTags])
-
-	const options = useMemo(
-		() =>
-			writableTags.map((tag) => ({
-				value: tag,
-				label: formatTagLabel(tag),
-				description: tag,
-			})),
-		[writableTags],
-	)
+	const selectedNamespace = target?.namespace
 
 	const trimmed = content.trim()
-	const canSave = trimmed.length > 0 && !!selectedTag && !saving
+	const canSave = trimmed.length > 0 && !!selectedNamespace && !saving
 
 	const handleSave = async () => {
-		if (!canSave || !selectedTag) return
+		if (!canSave || !selectedNamespace) return
 		setSaving(true)
 		const result = await callTool(
 			"save-memory",
 			{
 				content: trimmed,
-				containerTag: selectedTag,
+				namespace: selectedNamespace,
 				viewId,
 			},
 			viewMessageSchema,
@@ -76,12 +64,12 @@ export function Save({
 			result.data.view === "save-success" ? result.data.id : undefined
 		onAdvance(result.data)
 		await handoffToModel({
-			context: `Supermemory widget action completed. A memory was saved to space "${selectedTag}"${memoryId ? ` with memory ID "${memoryId}"` : ""}. Saved content:\n\n${trimmed}\n\nIt is already saved; do not save it again.`,
-			message: `I used the Supermemory widget to save a memory to space "${selectedTag}"${memoryId ? ` (memory ID: ${memoryId})` : ""}. The memory is already saved; do not save it again.`,
+			context: `Supermemory widget action completed. A memory was saved to space "${selectedNamespace}"${memoryId ? ` with memory ID "${memoryId}"` : ""}. Saved content:\n\n${trimmed}\n\nIt is already saved; do not save it again.`,
+			message: `I used the Supermemory widget to save a memory to space "${selectedNamespace}"${memoryId ? ` (memory ID: ${memoryId})` : ""}. The memory is already saved; do not save it again.`,
 			structuredContent: {
 				supermemory: {
 					action: "memory-saved",
-					activeSpace: selectedTag,
+					activeSpace: selectedNamespace,
 					memoryId,
 					content: trimmed,
 				},
@@ -107,15 +95,13 @@ export function Save({
 							/>
 						</Field>
 
-						{writableTags.length > 0 ? (
-							<Field label="Space">
-								<SpaceSelect
-									onValueChange={setSelectedTag}
-									options={options}
-									value={selectedTag}
-								/>
-							</Field>
-						) : null}
+						<SpaceField
+							canCreateNamespace={canCreateNamespace}
+							onChange={setTarget}
+							value={target}
+							writableNamespaces={writableNamespaces}
+							writeBlockedReason={writeBlockedReason}
+						/>
 
 						<div className="flex justify-end pt-(--space-1)">
 							<ActionGroup>
@@ -125,7 +111,11 @@ export function Save({
 									onClick={handleSave}
 									variant="primary"
 								>
-									{saving ? "Saving" : "Save memory"}
+									{saving
+										? "Saving"
+										: target?.isNew
+											? "Create space and save"
+											: "Save memory"}
 								</Button>
 							</ActionGroup>
 						</div>

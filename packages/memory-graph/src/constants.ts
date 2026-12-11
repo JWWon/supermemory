@@ -14,6 +14,7 @@ export const DEFAULT_LABELS: ResolvedMemoryGraphLabels = {
 	showMemory: "Go to memory",
 	loadingMoreDocuments: (count: number) =>
 		`Loading more documents... (${count})`,
+	emptyGraph: "No memories yet",
 }
 
 export const DEFAULT_HOVER_POPOVER_Z_INDEX = 100
@@ -61,7 +62,7 @@ export const ANIMATION = {
 	dimDuration: 1500,
 }
 
-export const DEFAULT_COLORS: GraphThemeColors = {
+export const DEFAULT_COLORS: GraphThemeColors & { edgeDocument: string } = {
 	bg: "#0f1419",
 	docFill: "#1B1F24",
 	docStroke: "#2A2F36",

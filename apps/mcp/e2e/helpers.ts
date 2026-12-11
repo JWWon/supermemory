@@ -219,15 +219,21 @@ export async function recallUntil(
 	{
 		tries = 18,
 		delayMs = 5000,
-		containerTag = undefined as string | undefined,
+		namespace = undefined as string | undefined,
+		memoriesOnly = false,
 	} = {},
 ): Promise<string | null> {
 	for (let i = 0; i < tries; i++) {
 		const res = await callTool(client, "search_memory", {
 			query,
-			...(containerTag ? { containerTag } : {}),
+			...(namespace ? { namespace } : {}),
 		})
-		const txt = textOf(res)
+		const structured = res.structuredContent as
+			| { results?: { text: string }[] }
+			| undefined
+		const txt = memoriesOnly
+			? (structured?.results ?? []).map((memory) => memory.text).join("\n")
+			: textOf(res)
 		if (txt.includes(needle)) return txt
 		await sleep(delayMs)
 	}

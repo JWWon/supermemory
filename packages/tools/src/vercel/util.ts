@@ -12,20 +12,19 @@ export type {
 	ProfileMarkdownData,
 } from "../shared"
 
-// Provider v2 does not export V3 names, so keep the public declaration on the
-// common V2 surface and structurally accept V3 models at the wrapper boundary.
-type LanguageModelV3Compat = Omit<
+// Provider v2 has no V3/V4 names, so newer models (AI SDK 6 = v3, AI SDK 7 = v4) are matched by shape.
+type LanguageModelNextCompat = Omit<
 	LanguageModelV2,
 	"specificationVersion" | "doGenerate" | "doStream"
 > & {
-	readonly specificationVersion: "v3"
+	readonly specificationVersion: "v3" | "v4"
 	// biome-ignore lint/suspicious/noExplicitAny: Bridges mutually exclusive provider major declarations.
 	doGenerate(...args: any[]): PromiseLike<any>
 	// biome-ignore lint/suspicious/noExplicitAny: Bridges mutually exclusive provider major declarations.
 	doStream(...args: any[]): PromiseLike<any>
 }
 
-export type LanguageModel = LanguageModelV2 | LanguageModelV3Compat
+export type LanguageModel = LanguageModelV2 | LanguageModelNextCompat
 export type LanguageModelCallOptions = LanguageModelV2CallOptions
 export type LanguageModelMessage = LanguageModelV2Message
 export type LanguageModelStreamPart = LanguageModelV2StreamPart
@@ -76,6 +75,31 @@ export const getLastUserMessage = (
 		.join(" ")
 }
 
+// AI SDK 7 tags file data ({ type: "data" | "url" }) and allows a bare "image" media type.
+export const imageFilePartUrl = (part: {
+	mediaType?: unknown
+	data?: unknown
+}): string | null => {
+	const { mediaType, data } = part
+	if (typeof mediaType !== "string") return null
+	if (mediaType !== "image" && !mediaType.startsWith("image/")) return null
+	const tagged =
+		data && typeof data === "object" && "type" in data
+			? (data as { type: unknown; data?: unknown; url?: unknown })
+			: null
+	const value = !tagged
+		? data
+		: tagged.type === "data"
+			? tagged.data
+			: tagged.type === "url"
+				? tagged.url
+				: null
+	return toConversationImageUrl(
+		value,
+		mediaType === "image" ? undefined : mediaType,
+	)
+}
+
 /** Whether the prompt contains user content that a saved conversation can store. */
 export const hasPersistableUserContent = (
 	params: LanguageModelCallOptions,
@@ -98,12 +122,7 @@ export const hasPersistableUserContent = (
 			if (part.type === "text" && typeof part.text === "string") {
 				return Boolean(part.text.trim())
 			}
-			return (
-				part.type === "file" &&
-				typeof part.mediaType === "string" &&
-				part.mediaType.startsWith("image/") &&
-				toConversationImageUrl(part.data, part.mediaType) !== null
-			)
+			return part.type === "file" && imageFilePartUrl(part) !== null
 		})
 	})
 }

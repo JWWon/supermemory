@@ -18,6 +18,10 @@ function day(value: string | null | undefined): string {
 	return value?.slice(0, 10) ?? ""
 }
 
+function memoryExtractionLabel(status: "dreaming" | "done"): string {
+	return status === "dreaming" ? "in progress" : "done"
+}
+
 function paginationSummary(
 	currentPage: number,
 	totalPages: number,
@@ -43,6 +47,11 @@ export function formatDocumentsList(response: DocumentsListResponse): string {
 		const lines = [
 			`- [${document.id}] "${title}" (${document.type}, ${document.status}, ${day(document.createdAt)})`,
 		]
+		if (document.dreamingStatus) {
+			lines.push(
+				`  Memory extraction: ${memoryExtractionLabel(document.dreamingStatus)}`,
+			)
+		}
 		if (document.summary?.trim()) {
 			lines.push(`  Summary: ${compactText(document.summary)}`)
 		}
@@ -132,15 +141,7 @@ export function getDocumentContent(document: DocumentDetails): {
 	content: string | null
 	truncated: boolean
 } {
-	let content: string | null = null
-	if (typeof document.raw === "string" && document.raw.trim()) {
-		content = document.raw
-	} else if (document.raw !== null && document.raw !== undefined) {
-		content = JSON.stringify(document.raw, null, 2)
-	} else if (document.content?.trim()) {
-		content = document.content
-	}
-
+	const content = document.content?.trim() ? document.content : null
 	if (!content) return { content: null, truncated: false }
 	const truncated = content.length > MAX_DOCUMENT_CONTENT_CHARS
 	return {
@@ -155,12 +156,16 @@ export function formatDocument(document: DocumentDetails): string {
 		`# ${title}`,
 		`Document ID: ${document.id}`,
 		`Type: ${document.type}`,
-		`Status: ${document.status}`,
-		`Created: ${document.createdAt}`,
-		`Updated: ${document.updatedAt}`,
+		`Status: ${document.system.status}`,
+		...(document.system.dreamingStatus
+			? [
+					`Memory extraction: ${memoryExtractionLabel(document.system.dreamingStatus)}`,
+				]
+			: []),
+		`Created: ${document.system.createdAt}`,
+		`Updated: ${document.system.updatedAt}`,
 	]
 
-	if (document.url) parts.push(`URL: ${document.url}`)
 	if (document.summary?.trim()) {
 		parts.push("", "## Summary", compactText(document.summary, 4_000))
 	}

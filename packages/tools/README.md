@@ -22,6 +22,8 @@ npm install @supermemory/tools
 
 Requires Node 18 or later and a `SUPERMEMORY_API_KEY` from [console.supermemory.ai](https://console.supermemory.ai). The `supermemory@5` SDK comes along as a dependency. Against a self-hosted server, pass `baseUrl` and run `supermemory-server` v0.0.9 or later, which is the first version that serves the v5 routes.
 
+The `ai-sdk` entry point works with AI SDK 5, 6 and 7. It uses the `ai` package your app already installs, so install `ai` yourself if you use that entry point.
+
 ## Migrating from 2.x
 
 3.0 moves every call to the Supermemory v5 API (`supermemory@5`). The full guide is at [supermemory.ai/docs/migration/tools-v3-upgrade](https://supermemory.ai/docs/migration/tools-v3-upgrade).
@@ -83,7 +85,7 @@ const addTool = addMemoryTool(process.env.SUPERMEMORY_API_KEY!, {
 
 - `withSupermemory` injects the Supermemory v5 profile for the given `namespace`, plus a memories search on the latest user message in `query` and `full` modes
 - You can provide the Supermemory API key via the `apiKey` option to `withSupermemory` (recommended for browser usage), or fall back to `SUPERMEMORY_API_KEY` in the environment for server usage.
-- **Per-turn caching**: Memory injection is cached for tool-call continuations within the same user turn. The middleware detects when the AI SDK is continuing a multi-step flow (e.g., after a tool call) and reuses the cached memories instead of making redundant API calls. A fresh fetch occurs on each new user message turn.
+- **Stable conversation context**: Reuse one wrapped model per conversation. The profile is fetched once, on the first user turn, and stays unchanged in the system prompt. Query and full modes attach each turn's search results to that user message and keep earlier results unchanged. The profile is never refetched mid-conversation; newer facts arrive through search. A failed retrieval is retried on the next user turn. State lives in the wrapper and is not shared across processes.
 
 ```typescript
 import { generateText } from "ai"
@@ -286,7 +288,7 @@ The `MemoryPromptData` object provides:
 
 #### OpenAI Middleware with Supermemory
 
-The `withSupermemory` function creates an OpenAI client with SuperMemory middleware automatically injected:
+The `withSupermemory` function creates an isolated middleware facade around an OpenAI client. It does not mutate the supplied client, so a shared base client can safely be wrapped with different user or conversation options:
 
 ```typescript
 import { withSupermemory } from "@supermemory/tools/openai"
@@ -420,7 +422,7 @@ const addResult = await tools.addMemory({
 ### Mastra Usage
 
 Add persistent memory to [Mastra](https://mastra.ai) AI agents. The integration provides processors that:
-- **Input Processor**: Fetches relevant memories and injects them into the system prompt before LLM calls
+- **Input Processor**: Fetches memories once per user turn and appends them to that user message before LLM calls
 - **Output Processor**: Saves conversations to Supermemory after responses (enabled by default)
 
 #### Quick Start with `withSupermemory` Wrapper

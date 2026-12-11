@@ -10,9 +10,14 @@ import {
 const EXPECTED_TOOLS = [
 	"add_memory",
 	"fetch-graph-data",
+	"forget_memory",
+	"getDocument",
 	"get_document",
 	"get_profile",
 	"guided-save",
+	"listDocuments",
+	"listMemories",
+	"listSpaces",
 	"list_documents",
 	"list_memories",
 	"list_spaces",
@@ -23,6 +28,7 @@ const EXPECTED_TOOLS = [
 	"select-space",
 	"set-active-tag",
 	"upload-file",
+	"whoAmI",
 	"who_am_i",
 ]
 const describeWithAuth = describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)
@@ -45,9 +51,9 @@ const READ_ONLY_ANNOTATIONS = {
 	openWorldHint: false,
 }
 
-const MEMORY_TOOL_ANNOTATIONS = {
+const ADDITIVE_MEMORY_ANNOTATIONS = {
 	readOnlyHint: false,
-	destructiveHint: true,
+	destructiveHint: false,
 	idempotentHint: false,
 	openWorldHint: false,
 }
@@ -76,10 +82,19 @@ describeWithAuth("MCP — discovery & identity", () => {
 		}
 	})
 
-	it("marks addMemory as mutating", async () => {
+	it("marks add_memory as an additive, non-destructive write", async () => {
 		const { tools } = await s.client.listTools()
 		const memory = tools.find((t) => t.name === "add_memory")
-		expect(memory?.annotations).toMatchObject(MEMORY_TOOL_ANNOTATIONS)
+		expect(memory?.annotations).toMatchObject(ADDITIVE_MEMORY_ANNOTATIONS)
+	})
+
+	it("marks forget_memory as destructive", async () => {
+		const { tools } = await s.client.listTools()
+		const forget = tools.find((t) => t.name === "forget_memory")
+		expect(forget?.annotations).toMatchObject({
+			readOnlyHint: false,
+			destructiveHint: true,
+		})
 	})
 
 	it("lists profile and space resources", async () => {

@@ -11,17 +11,16 @@ import {
 
 describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)("MCP — memory behaviors", () => {
 	let s: Session
-	const created: Array<{ content: string; containerTag?: string }> = []
+	const created: Array<{ content: string; namespace?: string }> = []
 
 	beforeAll(async () => {
 		s = await connect()
 	})
 	afterAll(async () => {
-		for (const { content, containerTag } of created) {
-			await callTool(s.client, "add_memory", {
+		for (const { content, namespace } of created) {
+			await callTool(s.client, "forget_memory", {
 				content,
-				action: "forget",
-				...(containerTag ? { containerTag } : {}),
+				...(namespace ? { namespace } : {}),
 			}).catch(() => {})
 		}
 		await s?.close()
@@ -37,9 +36,14 @@ describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)("MCP — memory behaviors", () => 
 			action: "save",
 		})
 		expect(save.isError).toBeFalsy()
-		expect(textOf(save)).toMatch(/Memory saved/i)
+		expect(textOf(save)).toMatch(/Document accepted/i)
 
-		const found = await recallUntil(s.client, "test fruit dragonfruit", marker)
+		const found = await recallUntil(
+			s.client,
+			"test fruit dragonfruit",
+			marker,
+			{ memoriesOnly: true },
+		)
 		expect(found, `recall never returned marker ${marker}`).not.toBeNull()
 	}, 120_000)
 
@@ -50,7 +54,9 @@ describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)("MCP — memory behaviors", () => 
 		expect(res.isError).toBeFalsy()
 		const txt = textOf(res)
 		expect(txt).not.toMatch(/## (Profile|Stable Context|Recent [Cc]ontext)/)
-		expect(txt).toMatch(/## Matching memories|No matching memories found/i)
+		expect(txt).toMatch(
+			/## Matching (memories|document passages)|No matching memories or document passages found/i,
+		)
 	}, 30_000)
 
 	it("getProfile returns profile sections", async () => {
@@ -69,7 +75,7 @@ describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)("MCP — memory behaviors", () => 
 		})
 		expect(res.isError).toBeFalsy()
 		expect(textOf(res)).toMatch(
-			/## Matching memories|No matching memories found/i,
+			/## Matching (memories|document passages)|No matching memories or document passages found/i,
 		)
 	})
 
@@ -79,43 +85,42 @@ describe.skipIf(!OAUTH_CREDENTIALS_AVAILABLE)("MCP — memory behaviors", () => 
 		created.push({ content })
 
 		await callTool(s.client, "add_memory", { content, action: "save" })
-		const found = await recallUntil(s.client, "secret animal axolotl", marker)
+		const found = await recallUntil(s.client, "secret animal axolotl", marker, {
+			memoriesOnly: true,
+		})
 		expect(found, "memory should exist before forget").not.toBeNull()
 
-		const forgotten = await callTool(s.client, "add_memory", {
-			content,
-			action: "forget",
-		})
+		const forgotten = await callTool(s.client, "forget_memory", { content })
 		expect(forgotten.isError).toBeFalsy()
 		expect(textOf(forgotten)).toMatch(/forgot|No matching memory found/i)
 	}, 120_000)
 
-	it("containerTag scopes memories (isolation)", async () => {
-		// Fixed tags (not per-run UUIDs) so the test doesn't mint a new project each run.
-		const tagA = "sm_e2e_scope_a"
-		const tagB = "sm_e2e_scope_b"
+	it("namespace scopes memories (isolation)", async () => {
+		// Fixed namespaces (not per-run UUIDs) so the test doesn't mint a new one each run.
+		const namespaceA = "sm_e2e_scope_a"
+		const namespaceB = "sm_e2e_scope_b"
 		const marker = `sc-${randomUUID()}`
 		const content = `e2e scoping. token=${marker}. Project color is teal.`
-		created.push({ content, containerTag: tagA })
+		created.push({ content, namespace: namespaceA })
 
 		await callTool(s.client, "add_memory", {
 			content,
 			action: "save",
-			containerTag: tagA,
+			namespace: namespaceA,
 		})
 
 		const inA = await recallUntil(s.client, "project color teal", marker, {
-			containerTag: tagA,
+			namespace: namespaceA,
 		})
-		expect(inA, "marker should be found in its own container").not.toBeNull()
+		expect(inA, "marker should be found in its own namespace").not.toBeNull()
 
-		// Same query scoped to a different container must NOT see it.
+		// Same query scoped to a different namespace must NOT see it.
 		const leaked = await recallUntil(s.client, "project color teal", marker, {
-			containerTag: tagB,
+			namespace: namespaceB,
 			tries: 3,
 			delayMs: 3000,
 		})
-		expect(leaked, "marker leaked across containers").toBeNull()
+		expect(leaked, "marker leaked across namespaces").toBeNull()
 	}, 120_000)
 
 	it("returns an error result for a missing required argument", async () => {

@@ -1,5 +1,11 @@
 import { z } from "zod"
 import { formatDocument, getDocumentContent } from "../format"
+import { optionalNamespaceSchema } from "../namespace"
+import {
+	legacyNamespaceInput,
+	namespaceArg,
+	withLegacyNamespace,
+} from "./compat"
 import { READ_ONLY_TOOL_ANNOTATIONS } from "./annotations"
 import {
 	getDocumentOutputSchema,
@@ -13,7 +19,11 @@ export function register(deps: ToolDeps) {
 			.string()
 			.min(1, "Document ID is required")
 			.max(255, "Document ID exceeds maximum length")
-			.describe("Document ID returned by list_documents or a memory result"),
+			.describe(
+				"Document ID from list_documents, or the document ID shown on a search_memory or list_memories result. Memory IDs are not document IDs.",
+			),
+		namespace: optionalNamespaceSchema,
+		...legacyNamespaceInput,
 	})
 
 	deps.server.registerTool(
@@ -21,30 +31,32 @@ export function register(deps: ToolDeps) {
 		{
 			title: "Get Document",
 			description:
-				"Read one stored document by ID from any space you can access, including its summary and available content. Use list_documents to discover document IDs.",
+				"Read one stored document by ID from one space, including its summary, available content, and memory extraction status (dreamingStatus) when available. Get document IDs from list_documents or from the document shown on a search_memory result. When the document is in a named space, resolve it with list_spaces and pass namespace; otherwise use the active space.",
 			inputSchema,
 			outputSchema: getDocumentOutputSchema,
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
 		async (args) => {
 			try {
-				const client = deps.getClient()
+				const namespace = await deps.resolveNamespace(namespaceArg(args))
+				const client = deps.getClient(namespace)
 				const document = await client.getDocument(args.documentId)
 				const { content, truncated } = getDocumentContent(document)
-				const structuredContent: GetDocumentOutput = {
+				const structuredContent: GetDocumentOutput = withLegacyNamespace({
+					namespace,
 					document: {
 						id: document.id,
 						title: document.title,
 						type: document.type,
-						status: document.status,
-						createdAt: document.createdAt,
-						updatedAt: document.updatedAt,
-						url: document.url ?? null,
+						status: document.system.status,
+						dreamingStatus: document.system.dreamingStatus,
+						createdAt: document.system.createdAt,
+						updatedAt: document.system.updatedAt,
 						summary: document.summary,
 						content,
 						contentTruncated: truncated,
 					},
-				}
+				})
 
 				return {
 					content: [textContent(formatDocument(document))],
