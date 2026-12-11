@@ -4,8 +4,8 @@ Personal, single-host adapter that keeps SuperMemory's curator loop unchanged
 while routing its model calls through OpenAI's official Codex Python SDK and a
 ChatGPT subscription.
 
-The supported deployment uses SuperMemory `0.0.8`, protocol
-`chat-completions-tools-v1`, `openai-codex` and its bundled CLI `0.156.1`, and
+The supported deployment uses SuperMemory `0.0.9`, protocol
+`chat-completions-tools-v1`, `openai-codex` and its bundled CLI `0.177.1`, and
 `gpt-6-luna` with `high` reasoning effort. SDK updates require rebuilding the
 bridge image; updating Codex on the host does not update this container.
 

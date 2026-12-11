@@ -19,7 +19,7 @@ services:
         condition: service_healthy
 
   capture-provider:
-    image: python:3.13.14-slim-bookworm
+    image: python:3.13.18-slim-bookworm
     command:
       - python
       - /capture/capture_provider.py
