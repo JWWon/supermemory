@@ -302,9 +302,11 @@ class CodexRuntime:
 		return self._codex.login_chatgpt_device_code()
 
 	def require_chatgpt(self) -> str:
+		# Never force a refresh: refresh tokens rotate, so refreshing on every health probe, or from a second
+		# container sharing codex-auth, can revoke the login (invalid_grant). Codex refreshes when a call needs it.
 		self._require_available()
 		try:
-			account_wrapper = self._codex.account(refresh_token=True).account
+			account_wrapper = self._codex.account(refresh_token=False).account
 		except Exception as error:
 			raise self._runtime_error(error) from error
 		if account_wrapper is None:

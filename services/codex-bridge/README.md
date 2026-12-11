@@ -81,6 +81,10 @@ plan_type=<your-chatgpt-plan>
 model=gpt-6-luna
 ```
 
+Neither `check-auth` nor `/health` forces a token refresh. Refresh tokens rotate, so the
+30-second healthcheck forcing one, or a second container refreshing the shared login, can
+revoke it with `invalid_grant`; the models call already proves the token works.
+
 Never copy `codex-auth` into ordinary project backups. It contains
 password-equivalent refresh credentials.
 

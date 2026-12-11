@@ -244,6 +244,7 @@ class CodexRuntimeTest(unittest.TestCase):
 		runtime = CodexRuntime(FakeCodex())
 
 		self.assertEqual(runtime.require_chatgpt(), "plus")
+		self.assertFalse(runtime._codex.refresh_token)
 		self.assertTrue(runtime.has_model("gpt-5.6-luna"))
 		self.assertFalse(runtime.has_model("missing-model"))
 
