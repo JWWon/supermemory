@@ -19,6 +19,11 @@ and no Cloudflare/OAuth/widget dependencies.
 | `get_document` | Document content, checked against the requested container |
 | `list_memories` | Scoped extracted memory IDs/content |
 | `add_memory` | Queue content for extraction, or forget an exact ID/content |
+| `forget_memory` | Forget exact memory IDs, or an exact content match |
+
+As upstream does, `getDocument`, `listSpaces`, `listDocuments`, `listMemories`
+and `whoAmI` stay listed as deprecated aliases: the official Claude, Codex and
+Antigravity plugins still call or auto-approve those names.
 
 Memory operations require `containerTag`. Honor explicit repository/company
 mappings; use `brain_canonical` only for personal work. Historical containers
@@ -101,22 +106,28 @@ stale hosted-MCP registrations, and CLI lookup/status skills that duplicate the
 MCP tools. Keep repository scope mappings and the official capture helper.
 Back up configuration before edits; never copy API keys into Git or messages.
 
-For Codex, prefer native HTTP MCP with `http_headers_helper` reading the existing
-`~/.codex/supermemory.json` credential, so key rotation has one source:
+Every official plugin reaches this service through its own stdio proxy with
+`SUPERMEMORY_MCP_URL` set to `https://YOUR-TAILNET-HOST:8443/mcp`; the proxy
+sends the same key the hooks use, so key rotation has one source. Claude Code
+and Antigravity read it from their environment. For Codex, keep the table
+`codex-supermemory install` writes and add the URL in its `env` table, which a
+reinstall preserves (the plugin's documented route for an alternative MCP):
 
 ```toml
 [mcp_servers.supermemory]
-url = "https://YOUR-TAILNET-HOST:8443/mcp"
-http_headers_helper = """node -e 'const fs=require("node:fs"),p=require("node:path"),os=require("node:os");const c=JSON.parse(fs.readFileSync(p.join(os.homedir(),".codex","supermemory.json"),"utf8"));if(!c.apiKey)process.exit(1);process.stdout.write(JSON.stringify({Authorization:"Bearer "+c.apiKey}));'"""
+command = "node"
+args = ["/Users/YOU/.codex/supermemory/mcp-proxy.js"]
+env_vars = ["SUPERMEMORY_CODEX_API_KEY"]
 enabled = true
 startup_timeout_sec = 20
 tool_timeout_sec = 30
+
+[mcp_servers.supermemory.env]
+SUPERMEMORY_MCP_URL = "https://YOUR-TAILNET-HOST:8443/mcp"
 ```
 
-The installed official Codex and Claude Code stdio proxies also support
-`SUPERMEMORY_MCP_URL`. Set it in that MCP process's environment when using a
-proxy; do not edit installed plugin code. Avoid registering both the proxy and
-a direct HTTP connection in the same agent.
+Do not edit installed plugin code, and avoid registering both the proxy and a
+direct HTTP connection in the same agent.
 
 Adding MCP does not implement missing REST endpoints such as the local binary's
 absent `/v4/conversations`. Client session-capture compatibility is separate.

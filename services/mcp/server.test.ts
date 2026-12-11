@@ -81,11 +81,14 @@ for (const modern of [false, true]) {
     try {
       const tools = await client.listTools();
       expect(tools.tools.map(t => t.name).sort()).toEqual([
-        "add_memory", "get_document", "get_profile", "list_documents", "list_memories", "list_spaces", "search_memory", "who_am_i",
+        "add_memory", "forget_memory", "getDocument", "get_document", "get_profile", "listDocuments", "listMemories", "listSpaces",
+        "list_documents", "list_memories", "list_spaces", "search_memory", "whoAmI", "who_am_i",
       ]);
       const identity = await client.callTool({ name: "who_am_i", arguments: {} });
       expect(identity.isError).not.toBe(true);
       expect(JSON.stringify(identity)).not.toContain("DO_NOT_EXPOSE");
+      expect((await client.callTool({ name: "whoAmI", arguments: {} })).structuredContent).toEqual(identity.structuredContent);
+      expect((await client.callTool({ name: "listMemories", arguments: { containerTag: "personal" } })).isError).not.toBe(true);
       for (const name of ["search_memory", "get_profile", "list_documents", "list_memories", "get_document"]) {
         const response = await client.callTool({ name, arguments: {
           containerTag: "personal", query: "indigo", documentId: "doc",
@@ -104,6 +107,12 @@ for (const modern of [false, true]) {
       } });
       expect(forgotten.isError).not.toBe(true);
       expect(calls.at(-1)).toEqual({ method: "DELETE", path: "/v4/memories", body: { containerTag: "personal", id: "memory" } });
+      const byIds = await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", ids: ["a", "b", "a"] } });
+      expect(byIds.structuredContent).toMatchObject({ forgotten: ["a", "b"], errors: [] });
+      expect(calls.slice(-2).map(c => c.body)).toEqual([{ containerTag: "personal", id: "a" }, { containerTag: "personal", id: "b" }]);
+      await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal", content: "Synthetic fact" } });
+      expect(calls.at(-1)?.body).toEqual({ containerTag: "personal", content: "Synthetic fact" });
+      expect((await client.callTool({ name: "forget_memory", arguments: { containerTag: "personal" } })).isError).toBe(true);
     } finally { await client.close(); }
   });
 }
